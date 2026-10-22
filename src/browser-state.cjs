@@ -10,7 +10,7 @@ const BROWSER_SETTINGS=[
   {key:'language',group:'Behaviour',title:'Language filter',type:'text',default:'english',depends:'languageFilter',summary:'Enter the language in English.'},
   bool('lockBookmarks','Behaviour','Lock favourites panel',false,'Disable the Ctrl+B shortcut. The bookmarks button remains available.'),
   bool('augmented','Visuals','Augmented browser',true,'Remove known ad spaces on supported sources. Gallery metadata is parsed directly.'),
-  bool('markDownloaded','Visuals','Mark downloaded books'),bool('markQueued','Visuals','Mark queued books'),
+  bool('markDownloaded','Visuals','Mark downloaded books',true,'Show a Downloaded badge and green background on library books in source listings, including E-hentai and ExHentai.'),bool('markQueued','Visuals','Mark queued books'),
   bool('markBlocked','Visuals','Mark books with blocked tags',false,'Uses Downloader blocked tags and tags visible on the webpage or saved in the library.'),
   bool('forceLight','Visuals','Force light mode',false,'Ask webpages to use their light theme. Reloads the current page when changed.'),
   {key:'dns',group:'Connection',title:'DNS over HTTPS',type:'select',default:'system',choices:[['system','System default'],['cloudflare','Cloudflare'],['quad9','Quad9'],['adguard','AdGuard']].map(([value,label])=>({value,label}))},

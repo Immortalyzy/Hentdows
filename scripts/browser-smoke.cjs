@@ -34,6 +34,17 @@ app.whenReady().then(async()=>{
   await js('hentdows.saveBrowser({resumeLast:false})');await js('hentdows.browser("source","ehentai")');assert.equal(browser.webContents.getURL(),'https://e-hentai.org/?page=8');await until(async()=>(await remote('scrollY'))===0,'custom homepage');
   await js('hentdows.saveBrowser({markDownloaded:true,markQueued:true,markBlocked:true})');await js('hentdows.saveSettings({blockedTags:"artist:Blocked"})');
   await until(async()=>(await remote('document.body.textContent')).includes('✓ Downloaded'),'downloaded marker');await until(async()=>(await remote('document.body.textContent')).includes('⊘ Blocked tags'),'blocked marker');
+  await remote(`document.body.insertAdjacentHTML('afterbegin','<table><tbody><tr id="marked-row"><td><a href="https://e-hentai.org/g/1/key/?p=1"><img src="https://images.example.org/picture.png"></a></td><td class="glname"><a href="https://e-hentai.org/g/1/key/?p=1"><span class="glink">Synthetic downloaded title</span></a></td></tr></tbody></table><div class="gl1t" id="marked-tile"><a href="https://exhentai.org/g/1/key/"><img src="https://images.example.org/picture.png"></a><div class="glname"><a href="https://exhentai.org/g/1/key/"><span class="glink">Repeated downloaded title</span></a></div></div>')`);
+  await until(()=>remote('document.querySelectorAll(".hentdows-downloaded").length===3'),'all repeated rows marked');
+  assert.equal(await remote('document.querySelectorAll("#marked-row .hentdows-book-marker").length'),1);
+  assert.equal(await remote('!!document.querySelector("#marked-row .glname .hentdows-book-marker")'),true,'badge next to title');
+  assert.notEqual(await remote('getComputedStyle(document.querySelector("#marked-row td")).boxShadow'),'none','table cells highlighted');
+  await js('hentdows.saveBrowser({markDownloaded:false})');await until(()=>remote('document.querySelectorAll(".hentdows-downloaded").length===0'),'disable downloaded highlights');
+  assert.equal(await remote('document.body.textContent.includes("✓ Downloaded")'),false);
+  await js('hentdows.saveBrowser({markDownloaded:true})');await until(()=>remote('document.querySelectorAll(".hentdows-downloaded").length===3'),'restore highlights');
+  await remote(`document.querySelectorAll('#marked-row a').forEach(a=>a.href='https://e-hentai.org/g/999/key/')`);
+  await until(()=>remote('!document.querySelector("#marked-row").classList.contains("hentdows-downloaded")'),'recycled result clears stale highlight');
+  await remote('document.querySelector("#marked-row").remove();document.querySelector("#marked-tile").remove()');
   assert.equal(await remote('getComputedStyle(document.querySelector(".adbox")).display'),'none');await js('hentdows.saveBrowser({augmented:false})');await until(async()=>(await remote('getComputedStyle(document.querySelector(".adbox")).display'))==='block','disable ad removal');
   await js('hentdows.saveSettings({blockedTags:""})');await gesture('#new');await until(()=>queue.jobs.length===1,'quick download');await until(async()=>(await remote('document.body.textContent')).includes('⇩ Queued'),'queued marker');
   await js('hentdows.saveBrowser({quickDownload:false,grabPictures:true})');await delay(200);await gesture('#picture');await until(()=>fs.existsSync(pictureFile),'picture saved');assert.deepEqual(fs.readFileSync(pictureFile),png);
