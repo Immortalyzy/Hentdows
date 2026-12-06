@@ -76,6 +76,7 @@ async function scan() {
   } finally {scanning=false;parentPort.postMessage({event:'scan',state:{running:false,checked,added,skipped,cancelled:cancelScan,errors:errors.slice(-20)}});}
 }
 const methods={
+  duplicateBooks:()=>store.duplicateBooks(),
   browserMarks:input=>store.browserMarks(input),
   storage:async()=>Promise.all(store.rootStats().map(async root=>{try{const stat=await fs.promises.stat(root.path);if(!stat.isDirectory())throw new Error('Not a folder');const space=await fs.promises.statfs(root.path);return {...root,online:true,free:space.bavail*space.bsize};}catch{return {...root,online:false,free:null};}})),
   removeRoot:id=>{if(scanning)throw new Error('Stop library refresh before removing a location.');return store.removeRoot(id);},
@@ -101,7 +102,7 @@ const methods={
     return indexDirectory(real,root,scanning?scanToken:Date.now());
   },
   asset:({id,page})=>{
-    const book=store.get(id),name=page==='cover'?book.cover:book.files[page]?.name;
+    const book=page==='cover'?store.coverLocation(id):store.get(id),name=page==='cover'?book.cover:book.files[page]?.name;
     if(!imageName(name)) throw new Error('Image not found.');
     const root=store.roots().find(r=>r.id===book.root);
     const directory=fs.realpathSync(book.path),file=fs.realpathSync(path.join(directory,name));

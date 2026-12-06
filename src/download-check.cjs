@@ -2,6 +2,7 @@ const fs=require('node:fs/promises');
 const {nativeImage}=require('electron');
 const {simplify,score,perceptualHash}=require('./duplicates.cjs');
 const {readJson,writeJson}=require('./storage.cjs');
+const {findLibraryDuplicates}=require('./library-duplicates.cjs');
 function createDuplicateChecker({library,queue,sources,file,getSettings}){
   const cache=readJson(file,{});let dirty=false;
   const covers=new Map(),pendingCovers=new Map();let coverBytes=0;
@@ -13,11 +14,14 @@ function createDuplicateChecker({library,queue,sources,file,getSettings}){
   }
   async function localHash(book){
     try{
-      const filename=await library.call('asset',{id:book.id,page:'cover'}),stat=await fs.stat(filename),signature=`${filename}:${stat.size}:${stat.mtimeMs}`;
+      const filename=await library.call('asset',{id:book.id,page:'cover'}),stat=await fs.stat(filename),signature=`dct64-v2:${filename}:${stat.size}:${stat.mtimeMs}`;
       if(cache[book.id]?.signature===signature)return cache[book.id].hash;
       const value=stat.size<=32*1024**2?hash(await fs.readFile(filename)):null;
       cache[book.id]={signature,hash:value};dirty=true;return value;
     }catch{return null;}
+  }
+  function flushHashes(){
+    if(dirty){writeJson(file,cache);dirty=false;}
   }
   function loadCover(thumbnail,url,signal){
     if(pendingCovers.has(thumbnail))return pendingCovers.get(thumbnail);
@@ -61,7 +65,12 @@ function createDuplicateChecker({library,queue,sources,file,getSettings}){
       if(candidates.length<100)break;
       await new Promise(resolve=>setImmediate(resolve));
     }
-    if(dirty){writeJson(file,cache);dirty=false;}return best;
+    flushHashes();return best;
+  };
+  check.selected=async(ids,signal,onProgress)=>{
+    const books=await library.call('duplicateBooks');
+    try{return await findLibraryDuplicates(books,ids,localHash,signal,onProgress);}
+    finally{flushHashes();}
   };
   check.loadCover=loadCover;return check;
 }

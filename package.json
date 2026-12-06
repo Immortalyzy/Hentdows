@@ -12,6 +12,7 @@
     "smoke": "electron scripts/smoke.cjs",
     "smoke:network": "electron scripts/network-smoke.cjs",
     "smoke:library": "electron scripts/library-smoke.cjs",
+    "smoke:library-duplicates": "electron scripts/library-duplicates-smoke.cjs",
     "smoke:library-keyboard": "electron scripts/library-keyboard-smoke.cjs",
     "smoke:delete-books": "electron scripts/delete-book-smoke.cjs",
     "benchmark:library": "node scripts/library-benchmark.cjs",

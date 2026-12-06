@@ -88,6 +88,16 @@ class LibraryStore {
     const term=word.length>=3?'b.id IN (SELECT rowid FROM search WHERE search MATCH ?)':'instr(b.title_key,?)>0';
     return this.sql(`SELECT b.id,b.title,b.site,b.source_id,b.pages,b.size,b.tags,b.path FROM books b WHERE missing=0 AND ${term} ORDER BY b.id LIMIT 100 OFFSET ?`).all(word.length>=3?'title : "'+word.replaceAll('"','""')+'"':word,integer(offset,0,10000000,0)).map(b=>({...b,tags:JSON.parse(b.tags)}));
   }
+  duplicateBooks() {
+    return this.sql(`SELECT b.id,b.title,b.pages,b.site,b.missing,
+      (SELECT group_concat(a.name, ', ') FROM book_attrs ba JOIN attrs a ON a.id=ba.attr
+       WHERE ba.book=b.id AND a.kind='language') AS language FROM books b ORDER BY b.id`).all();
+  }
+  coverLocation(id) {
+    const book=this.sql('SELECT root,path,cover FROM books WHERE id=?').get(id);
+    if(!book)throw new Error('Book not found.');
+    return book;
+  }
   indexed(paths) { return paths.filter(p=>Boolean(this.byPath(p))); }
   addRoot(directory) { this.sql('INSERT OR IGNORE INTO roots(path) VALUES(?)').run(directory); return this.sql('SELECT * FROM roots WHERE path=?').get(directory); }
   byPath(directory) { return this.sql('SELECT id,signature FROM books WHERE path=?').get(directory); }

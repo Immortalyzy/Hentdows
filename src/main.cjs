@@ -95,6 +95,7 @@ async function createApplication({ show = true, offscreen = false, dataPath = ap
   const queue = new DownloadQueue({ file: path.join(dataPath, 'queue.json'), ...sources, getSettings,
     network: needWifi => needWifi ? probe() : Promise.resolve({ online: offscreen || net.isOnline(), wifi: null }) });
   const checkDuplicate=createDuplicateChecker({library,queue,sources,file:path.join(dataPath,'cover-hashes.json'),getSettings});
+  let duplicateScan=null;
   let addChain=Promise.resolve(),browserSaveChain=Promise.resolve();const pendingEnqueues=new Map();
   const policyTimer = setInterval(() => queue.tick().catch(e => { error = e.message; publish(); }), 15000);
   const wc = browser.webContents;
@@ -321,6 +322,27 @@ async function createApplication({ show = true, offscreen = false, dataPath = ap
       if (!result.canceled) { settings.downloadRoot = result.filePaths[0]; writeJson(settingsFile, settings); await library.call('addRoot', settings.downloadRoot); publish(); }
     },
     'app:library': async (_, action, input) => {
+      if(action==='checkDuplicates'){
+        const {ids,request}=input;
+        if(!Number.isSafeInteger(request)||!Array.isArray(ids)||!ids.length||!ids.every(id=>Number.isSafeInteger(id)&&id>0))throw new Error('Select books to check.');
+        duplicateScan?.controller.abort();
+        const controller=new AbortController();
+        duplicateScan={request,controller};
+        try {
+          return await checkDuplicate.selected(ids,controller.signal,(checked,total)=>{
+            if(!win.isDestroyed()&&!controller.signal.aborted)win.webContents.send('library:duplicate-progress',{request,checked,total});
+          });
+        } catch(error) {
+          if(controller.signal.aborted)return [];
+          throw error;
+        } finally {
+          if(duplicateScan?.controller===controller)duplicateScan=null;
+        }
+      }
+      if(action==='cancelDuplicates'){
+        if(duplicateScan?.request===input)duplicateScan.controller.abort();
+        return;
+      }
       if (['query','get','suggestions','groups','roots','facets','adjacent','position'].includes(action)) return library.call(action, input);
       if (['update','group','read','shuffle','restoreDetached'].includes(action)) { const result = await library.call(action, input); libraryChanged(); return result; }
       if (action === 'scan' || action === 'cancel') return library.call(action);
@@ -411,6 +433,7 @@ async function createApplication({ show = true, offscreen = false, dataPath = ap
   }
   win.on('close', () => {
     if (quitting) return; quitting = true;
+    duplicateScan?.controller.abort();
     if(!wc.isDestroyed())browsing.closePage(wc.getURL());
     stopAwake(); clearInterval(policyTimer); queue.close(); void library.close();
     for (const name of Object.keys(handlers)) ipcMain.removeHandler(name);

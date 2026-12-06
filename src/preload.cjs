@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('hentdows', {
   onBrowserBack:callback=>ipcRenderer.on('browser:back',callback),
   onLibraryOpen: callback => ipcRenderer.on('library:open', (_, id) => callback(id)),
   onLibraryAll:callback=>ipcRenderer.on('library:all',callback),
+  onDuplicateProgress:callback=>{ipcRenderer.on('library:duplicate-progress',(_,progress)=>callback(progress));},
   onDownloadFeedback: callback => ipcRenderer.on('app:download-feedback', (_, value) => callback(value)),
   chooseFolder: () => ipcRenderer.invoke('app:choose-folder'),
   openFolder: id => ipcRenderer.invoke('app:open-folder', id),

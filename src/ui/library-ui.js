@@ -79,8 +79,15 @@
     input.value=String(value);input.onchange=()=>onchange(input.value);row.append(input);return row;
   }
   function inputControl(label,value,onchange,type='text') {const row=element('label',label),input=element('input');input.type=type;input.value=value;input.oninput=()=>onchange(input.value);row.append(input);return row;}
-  function openDialog(title) {closeContext();window.readerUI?.close();reader=null;dialog.classList.remove('reader');body.replaceChildren(element('h2',title));if(!dialog.open)dialog.showModal();}
+  let duplicateRequest=0,duplicateStatus=null;
+  function stopDuplicateCheck(){
+    if(!duplicateStatus)return;
+    duplicateStatus=null;
+    run(()=>call('cancelDuplicates',duplicateRequest));
+  }
+  function openDialog(title) {stopDuplicateCheck();closeContext();window.readerUI?.close();reader=null;dialog.classList.remove('reader');body.replaceChildren(element('h2',title));if(!dialog.open)dialog.showModal();}
   function closeDialog() {
+    stopDuplicateCheck();
     const origin=readerOrigin;readerOrigin=null;window.readerUI?.close();reader=null;dialog.close();
     if(active)run(async()=>{
       if(origin){const index=await call('position',{id:origin.id,filters});await load();await focusIndex(index??origin.index);}
@@ -206,8 +213,68 @@
     stars.onkeydown=event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();const index=buttons.indexOf(document.activeElement);buttons[(index+(event.key==='ArrowRight'?1:4))%5].focus();}};
     const clear=button('Clear · 0 stars',()=>apply(0));clear.dataset.rating=0;clear.className='rating-clear';paint(initial||0);body.append(label,stars,clear);
   }
+  api.onDuplicateProgress(({request,checked,total})=>{
+    if(request===duplicateRequest&&duplicateStatus)duplicateStatus.textContent=`Checked ${checked.toLocaleString()} of ${total.toLocaleString()} library books…`;
+  });
+  function duplicateBookRow(book,reason){
+    const row=element('div',null,'duplicate-book'),img=element('img');
+    img.src=cover(book.id);img.alt='';img.loading='lazy';
+    img.onerror=()=>{img.hidden=true;};
+    const info=element('div');
+    const title=button(book.title,async()=>{
+      const results=[...body.childNodes],scroll=dialog.scrollTop;
+      await showBook(book.id);
+      const back=button('Back to duplicate results',()=>{
+        body.replaceChildren(...results);dialog.scrollTop=scroll;title.focus({preventScroll:true});
+      });
+      body.prepend(back);back.focus();
+    });
+    title.className='duplicate-title';
+    info.append(title,element('small',[book.language,source(book.site),`${book.pages} pages`,book.missing?'Missing files':''].filter(Boolean).join(' · ')));
+    if(reason)info.append(element('p',reason));
+    row.append(img,info);return row;
+  }
+  function duplicateGroup({book,matches,hasCoverHash},expanded){
+    const group=element('details',null,'duplicate-group');
+    group.append(element('summary',`${book.title} · ${matches.length} possible ${matches.length===1?'duplicate':'duplicates'}`));
+    group.open=expanded;
+    group.ontoggle=()=>{
+      if(!group.open||group.children.length>1)return;
+      group.append(duplicateBookRow(book,hasCoverHash?'Selected book':'Selected book · Cover unavailable for comparison'));
+      let shown=0;
+      const more=button('Show more matches',appendMatches);
+      function appendMatches(){
+        more.remove();
+        for(const match of matches.slice(shown,shown+30)){
+          const reasons=[];
+          if(match.titleScore)reasons.push(`Title ${Math.round(match.titleScore*100)}%`);
+          if(match.coverDistance!==null)reasons.push(`${match.coverDistance<=6?'Strong cover match':'Similar cover'} · ${match.coverDistance}/64 bits differ`);
+          group.append(duplicateBookRow(match.book,reasons.join(' · ')));
+        }
+        shown+=30;if(shown<matches.length)group.append(more);
+      }
+      appendMatches();
+    };
+    return group;
+  }
+  async function checkDuplicates(ids){
+    openDialog('Possible duplicates');
+    const request=++duplicateRequest;
+    const status=element('p','Checking books across all library locations…');
+    status.setAttribute('role','status');duplicateStatus=status;body.append(status);
+    try {
+      const groups=await call('checkDuplicates',{ids,request});
+      if(duplicateStatus!==status)return;
+      const matched=groups.filter(group=>group.matches.length);
+      status.textContent=matched.length?`${matched.length} of ${groups.length} selected books have possible duplicates.`:'No possible duplicates found for the selected books.';
+      for(const group of groups)body.append(duplicateGroup(group,group===(matched[0]??groups[0])));
+    }catch(error){
+      if(duplicateStatus===status)status.textContent=error.message.replace(/^Error invoking remote method '[^']+': Error: /,'');
+    }finally{if(duplicateStatus===status)duplicateStatus=null;}
+  }
   async function selectionAction(action){
     const ids=[...selected];if(!ids.length)return;
+    if(action==='duplicates')return checkDuplicates(ids);
     const patch={favourite:{favourite:true},unfavourite:{favourite:false},complete:{completed:true},incomplete:{completed:false},reset:{resetRead:true}}[action];
     if(patch)await call('update',{ids,patch});
     else if(action==='edit'){if(ids.length!==1)throw new Error('Select one book to edit.');return editBook(ids[0]);}
